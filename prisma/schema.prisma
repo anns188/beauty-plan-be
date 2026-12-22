@@ -1,0 +1,82 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+// Get a free hosted Postgres database in seconds: `npx create-db`
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum AppointmentStatus {
+  confirmed
+  cancelled
+}
+
+enum DayOfWeek {
+  Monday
+  Tuesday
+  Wednesday
+  Thursday
+  Friday
+  Saturday
+  Sunday
+}
+
+model Provider {
+  id                 String              @id @default(uuid())
+  name               String
+  services           Service[]
+  availableTimeSlots AvailableTimeSlot[]
+  appointments       Appointment[]
+  createdAt          DateTime            @default(now())
+  updatedAt          DateTime            @updatedAt
+}
+
+model Service {
+  id              String  @id @default(uuid())
+  providerId      String
+  name            String
+  price           Decimal @db.Decimal(10, 2)
+  currency        String  @default("EUR")
+  durationMinutes Int
+
+  provider     Provider      @relation(fields: [providerId], references: [id])
+  appointments Appointment[]
+
+  @@unique([providerId, name])
+}
+
+model AvailableTimeSlot {
+  id         String    @id @default(uuid())
+  providerId String
+  dayOfWeek  DayOfWeek
+  startTime  String
+
+  provider Provider @relation(fields: [providerId], references: [id])
+
+  @@unique([providerId, dayOfWeek, startTime])
+}
+
+model Appointment {
+  id              String            @id @default(uuid())
+  providerId      String
+  serviceId       String
+  appointmentDate DateTime          @db.Date
+  startTime       String
+  endTime         String
+  customerName    String
+  status          AppointmentStatus @default(confirmed)
+
+  provider Provider @relation(fields: [providerId], references: [id])
+  service  Service  @relation(fields: [serviceId], references: [id])
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([providerId, appointmentDate])
+}
