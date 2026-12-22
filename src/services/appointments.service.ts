@@ -1,176 +1,6 @@
-/* import { randomUUID } from "node:crypto";
-import { appointments, type Appointment } from "../data/appointments";
-import { getAllProviders } from "./providers.service";
-
-export class AppointmentError extends Error {
-  constructor(
-    message: string,
-    public readonly statusCode: number,
-  ) {
-    super(message);
-    this.name = "AppointmentError";
-  }
-}
-
-export interface AppointmentFilters {
-  date?: string;
-  providerId?: string;
-}
-
-export interface NewAppointment {
-  providerId: string;
-  service: string;
-  appointmentDate: string;
-  startTime: string;
-  customerName: string;
-}
-
-const dayNames = [
-  "Sunday",
-  "Monday",
-  "Tuesday",
-  "Wednesday",
-  "Thursday",
-  "Friday",
-  "Saturday",
-] as const;
-
-function validateDate(date: string): Date {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) {
-    throw new AppointmentError("appointmentDate must use YYYY-MM-DD format", 400);
-  }
-
-  const parsedDate = new Date(`${date}T00:00:00.000Z`);
-  if (Number.isNaN(parsedDate.getTime()) || parsedDate.toISOString().slice(0, 10) !== date) {
-    throw new AppointmentError("appointmentDate is not a valid calendar date", 400);
-  }
-
-  return parsedDate;
-}
-
-function validateTime(time: string): number {
-  if (!/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(time)) {
-    throw new AppointmentError("startTime must be a valid 24-hour time in HH:mm format", 400);
-  }
-
-  const [hours, minutes] = time.split(":").map(Number);
-  return hours * 60 + minutes;
-}
-
-function formatTime(totalMinutes: number): string {
-  const hours = Math.floor(totalMinutes / 60).toString().padStart(2, "0");
-  const minutes = (totalMinutes % 60).toString().padStart(2, "0");
-  return `${hours}:${minutes}`;
-}
-
-export function listAppointments(filters: AppointmentFilters = {}): Appointment[] {
-  if (filters.date) validateDate(filters.date);
-
-  return appointments.filter((appointment) => {
-    const matchesDate = !filters.date || appointment.appointmentDate === filters.date;
-    const matchesProvider = !filters.providerId || appointment.providerId === filters.providerId;
-    return matchesDate && matchesProvider;
-  });
-}
-
-export function findAppointmentById(id: string): Appointment {
-  const appointment = appointments.find((item) => item.id === id);
-  if (!appointment) throw new AppointmentError("Appointment not found", 404);
-  return appointment;
-}
-
-export function createAppointment(input: NewAppointment): Appointment {
-  if (
-    typeof input.providerId !== "string" ||
-    typeof input.service !== "string" ||
-    typeof input.appointmentDate !== "string" ||
-    typeof input.startTime !== "string" ||
-    typeof input.customerName !== "string"
-  ) {
-    throw new AppointmentError(
-      "providerId, service, appointmentDate, startTime, and customerName must be strings",
-      400,
-    );
-  }
-
-  const providerId = input.providerId.trim();
-  const serviceName = input.service.trim();
-  const customerName = input.customerName.trim();
-
-  if (!providerId || !serviceName || !customerName || !input.appointmentDate || !input.startTime) {
-    throw new AppointmentError(
-      "providerId, service, appointmentDate, startTime, and customerName are required",
-      400,
-    );
-  }
-
-  const appointmentDate = validateDate(input.appointmentDate);
-  const startMinutes = validateTime(input.startTime);
-
-  const provider = getAllProviders().find((item) => item.id === providerId);
-  if (!provider) throw new AppointmentError("Provider not found", 404);
-
-  const providerService = provider.services.find(
-    (item) => item.name.toLowerCase() === serviceName.toLowerCase(),
-  );
-  if (!providerService) {
-    throw new AppointmentError("The provider does not offer this service", 400);
-  }
-
-  const dayOfWeek = dayNames[appointmentDate.getUTCDay()];
-  const isAvailableStart = provider.availableTimeSlots.some(
-    (slot) => slot.dayOfWeek === dayOfWeek && slot.startTime === input.startTime,
-  );
-  if (!isAvailableStart) {
-    throw new AppointmentError("Requested time is outside provider availability", 409);
-  }
-
-  const endMinutes = startMinutes + providerService.durationMinutes;
-  if (endMinutes > 24 * 60) {
-    throw new AppointmentError("The appointment cannot extend past midnight", 400);
-  }
-
-  const endTime = formatTime(endMinutes);
-  const hasConflict = appointments.some((existing) => {
-    if (
-      existing.status !== "confirmed" ||
-      existing.providerId !== providerId ||
-      existing.appointmentDate !== input.appointmentDate
-    ) {
-      return false;
-    }
-
-    return startMinutes < validateTime(existing.endTime) && validateTime(existing.startTime) < endMinutes;
-  });
-
-  if (hasConflict) {
-    throw new AppointmentError("This time overlaps another confirmed appointment", 409);
-  }
-
-  const appointment: Appointment = {
-    id: randomUUID(),
-    providerId,
-    service: providerService.name,
-    appointmentDate: input.appointmentDate,
-    startTime: input.startTime,
-    endTime,
-    customerName,
-    status: "confirmed",
-  };
-
-  appointments.push(appointment);
-  return appointment;
-}
-
-export function cancelAppointment(id: string): Appointment {
-  const appointment = findAppointmentById(id);
-  appointment.status = "cancelled";
-  return appointment;
-}
- */
-
 import { prisma } from "../lib/prisma";
-import type { Appointment } from "../data/appointments";
+import type { Appointment, AppointmentFilters, NewAppointment } from "../types/appointments";
+import { isPastStart } from "./providers.service";
 
 export class AppointmentError extends Error {
   constructor(
@@ -182,19 +12,6 @@ export class AppointmentError extends Error {
   }
 }
 
-export interface AppointmentFilters {
-  date?: string;
-  providerId?: string;
-}
-
-export interface NewAppointment {
-  providerId: string;
-  service: string;
-  appointmentDate: string;
-  startTime: string;
-  customerName: string;
-}
-
 const dayNames = [
   "Sunday",
   "Monday",
@@ -204,6 +21,12 @@ const dayNames = [
   "Friday",
   "Saturday",
 ] as const;
+
+function validateAppointmentId(id: string): void {
+  if (!/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(id)) {
+    throw new AppointmentError("Invalid appointment ID", 400);
+  }
+}
 
 function validateDate(date: string): Date {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) {
@@ -282,6 +105,9 @@ function mapAppointment(appointment: {
 export async function listAppointments(
   filters: AppointmentFilters = {},
 ): Promise<Appointment[]> {
+  if (filters.date === "" || (filters.providerId !== undefined && !filters.providerId.trim())) {
+    throw new AppointmentError("Filters cannot be empty", 400);
+  }
   const appointments = await prisma.appointment.findMany({
     where: {
       ...(filters.date && {
@@ -308,6 +134,7 @@ export async function listAppointments(
 export async function findAppointmentById(
   id: string,
 ): Promise<Appointment> {
+  validateAppointmentId(id);
   const appointment = await prisma.appointment.findUnique({
     where: { id },
     include: {
@@ -322,7 +149,7 @@ export async function findAppointmentById(
   return mapAppointment(appointment);
 }
 
-function validateAppointment(input: NewAppointment) {
+function validateAppointment(input: Partial<NewAppointment>) {
   if (
     !input ||
     typeof input.providerId !== "string" ||
@@ -357,7 +184,11 @@ function validateAppointment(input: NewAppointment) {
   const appointmentDate = validateDate(input.appointmentDate);
   const startMinutes = validateTime(input.startTime);
 
-  return { providerId, serviceName, customerName, appointmentDate, startMinutes };
+  if (isPastStart(input.appointmentDate, input.startTime)) {
+    throw new AppointmentError("Appointment must be in the future", 400);
+  }
+
+  return { providerId, serviceName, customerName, appointmentDate, startMinutes, startTime: input.startTime };
 }
 
 export async function createAppointment(
@@ -370,9 +201,7 @@ export async function updateAppointment(
   id: string,
   changes: Partial<NewAppointment>,
 ): Promise<Appointment> {
-  if (!/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(id)) {
-    throw new AppointmentError("Invalid appointment ID", 400);
-  }
+  validateAppointmentId(id);
 
   const fields = ["providerId", "service", "appointmentDate", "startTime", "customerName"];
   if (
@@ -395,7 +224,7 @@ async function saveAppointment(
   try {
     return await prisma.$transaction(
       async (tx) => {
-        let input: NewAppointment;
+        let input = changes;
         if (id) {
           const current = await tx.appointment.findUnique({
             where: { id },
@@ -408,11 +237,9 @@ async function saveAppointment(
             throw new AppointmentError("Cannot edit a cancelled appointment", 409);
           }
           input = { ...mapAppointment(current), ...changes };
-        } else {
-          input = changes as NewAppointment;
         }
 
-        const { providerId, serviceName, customerName, appointmentDate, startMinutes } =
+        const { providerId, serviceName, customerName, appointmentDate, startMinutes, startTime } =
           validateAppointment(input);
 
         const provider = await tx.provider.findUnique({
@@ -444,7 +271,7 @@ async function saveAppointment(
         const isAvailableStart = provider.availableTimeSlots.some(
           (slot) =>
             slot.dayOfWeek === dayOfWeek &&
-            slot.startTime === input.startTime,
+            slot.startTime === startTime,
         );
 
         if (!isAvailableStart) {
@@ -457,9 +284,9 @@ async function saveAppointment(
         const endMinutes =
           startMinutes + providerService.durationMinutes;
 
-        if (endMinutes > 24 * 60) {
+        if (providerService.durationMinutes <= 0 || endMinutes > 24 * 60) {
           throw new AppointmentError(
-            "The appointment cannot extend past midnight",
+            "Invalid appointment duration or end time",
             400,
           );
         }
@@ -476,7 +303,7 @@ async function saveAppointment(
               lt: endTime,
             },
             endTime: {
-              gt: input.startTime,
+              gt: startTime,
             },
           },
         });
@@ -492,7 +319,7 @@ async function saveAppointment(
           providerId,
           serviceId: providerService.id,
           appointmentDate,
-          startTime: input.startTime,
+          startTime,
           endTime,
           customerName,
         };
@@ -529,17 +356,19 @@ async function saveAppointment(
 export async function cancelAppointment(
   id: string,
 ): Promise<Appointment> {
-  await findAppointmentById(id);
+  validateAppointmentId(id);
+  try {
+    const appointment = await prisma.appointment.update({
+      where: { id },
+      data: { status: "cancelled" },
+      include: { service: true },
+    });
 
-  const appointment = await prisma.appointment.update({
-    where: { id },
-    data: {
-      status: "cancelled",
-    },
-    include: {
-      service: true,
-    },
-  });
-
-  return mapAppointment(appointment);
+    return mapAppointment(appointment);
+  } catch (error) {
+    if (error instanceof Error && "code" in error && error.code === "P2025") {
+      throw new AppointmentError("Appointment not found", 404);
+    }
+    throw error;
+  }
 }
