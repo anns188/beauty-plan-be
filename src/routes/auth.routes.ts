@@ -5,14 +5,14 @@ import { loginController, logoutController, meController, registerController } f
 import { frontendOrigin, protectAuth, requireCustomer } from "../middleware/auth.middleware";
 import { AuthError } from "../services/auth.service";
 
-const router = Router();
-router.use(cors({
+export const authMiddleware = Router();
+authMiddleware.use(cors({
   origin: frontendOrigin,
   credentials: true,
   methods: ["GET", "POST"],
   allowedHeaders: ["Content-Type", "X-CSRF-Protection"],
 }));
-router.use(protectAuth);
+authMiddleware.use(protectAuth);
 
 function limit(requests: number) {
   return rateLimit({
@@ -24,9 +24,11 @@ function limit(requests: number) {
   });
 }
 
-router.use(limit(300));
-router.use(["/register", "/login"], limit(10));
-router.use(json({ limit: "8kb" }));
+authMiddleware.use(limit(300));
+authMiddleware.use(["/register", "/login"], limit(10));
+authMiddleware.use(json({ limit: "8kb" }));
+
+const router = Router();
 router.post("/register", registerController);
 router.post("/login", loginController);
 router.post("/logout", logoutController);
@@ -41,6 +43,7 @@ const handleError: ErrorRequestHandler = (error, _request, response, _next) => {
     response.status(500).json({ error: "Authentication failed" });
   }
 };
+authMiddleware.use(handleError);
 router.use(handleError);
 
 export default router;
