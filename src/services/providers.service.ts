@@ -24,6 +24,20 @@ export async function getAllProviders() {
   }));
 }
 
+const localClock = new Intl.DateTimeFormat("sv-SE", {
+  timeZone: "Europe/Skopje",
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+  hour: "2-digit",
+  minute: "2-digit",
+  hourCycle: "h23",
+});
+
+export function isPastStart(date: string, time: string): boolean {
+  return `${date} ${time}` <= localClock.format(new Date());
+}
+
 function toMinutes(time: string): number {
   const [hours, minutes] = time.split(":").map(Number);
   return hours * 60 + minutes;
@@ -91,7 +105,7 @@ export async function getProviderAvailability(
       const start = toMinutes(slot.startTime);
       const end = start + service.durationMinutes;
 
-      if (end > 1440) return false;
+      if (service.durationMinutes <= 0 || end > 1440 || isPastStart(date, slot.startTime)) return false;
 
       return !bookedAppointments.some((appointment) => {
         const bookedStart = toMinutes(appointment.startTime);

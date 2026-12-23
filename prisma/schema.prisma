@@ -12,6 +12,20 @@ datasource db {
   provider = "postgresql"
 }
 
+enum Role {
+  CUSTOMER
+}
+
+model User {
+  id           String   @id @default(uuid()) @db.Uuid
+  fullName     String
+  email        String   @unique
+  passwordHash String
+  role         Role     @default(CUSTOMER)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+}
+
 enum AppointmentStatus {
   confirmed
   cancelled
