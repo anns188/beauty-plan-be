@@ -11,7 +11,7 @@ const cookieName = production ? "__Host-beautyplan" : "beautyplan";
 const cookieOptions: CookieOptions = {
   httpOnly: true,
   secure: production,
-  sameSite: "strict",
+  sameSite: production ? "none" : "strict",
   path: "/",
 };
 
