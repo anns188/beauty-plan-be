@@ -1,7 +1,7 @@
 import type { CookieOptions, RequestHandler, Response } from "express";
 import { parse } from "cookie";
 import jwt from "jsonwebtoken";
-import { AuthError, getCustomer } from "../services/auth.service";
+import { AuthError, getCustomer, requireVerified } from "../services/auth.service";
 
 const production = process.env.NODE_ENV === "production";
 export const frontendOrigin = process.env.FRONTEND_ORIGIN ?? "http://localhost:5173";
@@ -53,6 +53,7 @@ export const requireCustomer: RequestHandler = async (request, response, next) =
   if (typeof payload === "string" || !payload.sub || !payload.exp) throw unauthorized;
   const user = await getCustomer(payload.sub);
   if (!user || user.role !== "CUSTOMER") throw unauthorized;
+  requireVerified(user);
   response.locals.user = user;
   next();
 };
