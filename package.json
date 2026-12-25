@@ -23,6 +23,7 @@
     "express-rate-limit": "^8.7.6",
     "jsonwebtoken": "^9.0.3",
     "pg": "^8.23.1",
+    "resend": "^6.51.2",
     "tsx": "^4.23.16"
   },
   "devDependencies": {
